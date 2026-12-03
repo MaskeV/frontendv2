@@ -225,7 +225,8 @@
 
             <!-- Status -->
             <td class="td-status">
-              <span class="status-pill" [ngClass]="c.status === 'Issues' ? 'status-issues' : 'status-healthy'">
+              <span class="status-pill" [ngClass]="c.status === 'Issues' ? 'status-issues' : 'status-healthy'"
+                [attr.title]="c.statusReasons?.length ? c.statusReasons?.join(', ') : null">
                 <span class="status-dot"></span>
                 {{ c.status }}
               </span>
@@ -305,8 +306,8 @@
             <td class="td-alerts">
               <div class="alerts-cell">
                 <span class="alert-badge"
-                  [ngClass]="c.alertsCount >= 2 ? 'badge-red' : (c.alertsCount === 1 ? 'badge-amber' : 'badge-gray')">
-                  {{ c.alertsCount }}
+                  [ngClass]="(c.alertsCount ?? 0) >= 2 ? 'badge-red' : (c.alertsCount === 1 ? 'badge-amber' : 'badge-gray')">
+                  {{ c.alertsCount ?? '-' }}
                 </span>
                 <span class="alert-detail-text">{{ c.alertsDetail }}</span>
               </div>
@@ -342,7 +343,9 @@
 
           <tr *ngIf="pagedClusters.length === 0">
             <td class="empty-state" [attr.colspan]="9">
-              No clusters match your filter or search criteria.
+              <ng-container *ngIf="loading">Loading clusters…</ng-container>
+              <ng-container *ngIf="!loading && loadError">{{ loadError }}</ng-container>
+              <ng-container *ngIf="!loading && !loadError">No clusters match your filter or search criteria.</ng-container>
             </td>
           </tr>
         </tbody>

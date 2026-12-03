@@ -1,8 +1,9 @@
-import { Component, ElementRef, ViewChild, AfterViewChecked, HostBinding, HostListener } from '@angular/core';
+import { Component, ElementRef, ViewChild, AfterViewChecked, HostBinding, HostListener, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ExportService, ExportColumn } from '../../../services/export.service';
+import { KubernetesService } from '../../../services/kubernetes.service';
 
 interface Cluster {
   name: string;
@@ -17,13 +18,15 @@ interface Cluster {
   services: number;
   nodes: number;
   pods: number;
-  alertsCount: number;
+  alertsCount: number | null;
   alertsDetail: string;
   resourcePressure: {
     status: 'normal' | 'pressure';
     text: string;
   };
   telemetry: 'Reporting' | 'Stale';
+  statusReasons?: string[];
+  lastSeen?: string;
 }
 
 type ColumnKey = 'provider' | 'version' | 'namespaces' | 'workloads' | 'services' | 'alerts' | 'resourcePressure' | 'telemetry' | 'nodes' | 'pods';
@@ -43,7 +46,7 @@ type SortKey = 'name' | 'status' | 'version' | 'namespaces' | 'workloads' | 'ser
   templateUrl: './kubernetes.component.html',
   styleUrls: ['./kubernetes.component.css']
 })
-export class KubernetesComponent implements AfterViewChecked {
+export class KubernetesComponent implements AfterViewChecked, OnInit {
   @HostBinding('class.dark-theme') get isDark() {
     return this.theme === 'dark';
   }
@@ -54,7 +57,44 @@ export class KubernetesComponent implements AfterViewChecked {
   viewMode: 'list' | 'grid' = 'list';
   exportMenuOpen = false;
 
-  constructor(private router: Router, private exportService: ExportService) {}
+  loading = false;
+  loadError = '';
+
+  constructor(
+    private router: Router,
+    private exportService: ExportService,
+    private k8sService: KubernetesService
+  ) {}
+
+  ngOnInit(): void {
+    this.loadClusters();
+  }
+
+  loadClusters(): void {
+    this.loading = true;
+    this.loadError = '';
+    this.k8sService.getInventoryClusters().subscribe({
+      next: (res: any) => {
+        const data = res?.serviceResponse ?? {};
+        this.clusters = (data.clusters ?? []) as Cluster[];
+        const s = data.summary ?? {};
+        this.alertingClusters = s.alertingClusters ?? 0;
+        this.criticalAlerts = s.criticalAlerts ?? 0;
+        this.warningAlerts = s.warningAlerts ?? 0;
+        this.resourcePressureClusters = s.resourcePressureClusters ?? 0;
+        this.cpuPressureCount = s.cpuPressureCount ?? 0;
+        this.memoryPressureCount = s.memoryPressureCount ?? 0;
+        this.diskPressureCount = s.diskPressureCount ?? 0;
+        this.staleTelemetryClusters = s.staleTelemetryClusters ?? 0;
+        this.loading = false;
+      },
+      error: () => {
+        this.clusters = [];
+        this.loadError = 'Could not load clusters';
+        this.loading = false;
+      }
+    });
+  }
 
   goToCluster(clusterName: string): void {
     this.router.navigate(['/kubernetes-cluster'], { queryParams: { cluster: clusterName } });
@@ -76,80 +116,7 @@ export class KubernetesComponent implements AfterViewChecked {
     this.theme = this.theme === 'light' ? 'dark' : 'light';
   }
 
-  clusters: Cluster[] = [
-    {
-      name: 'aks-live',
-      meta: 'prod | Azure AKS',
-      status: 'Issues',
-      provider: 'Azure',
-      providerIcon: 'azure',
-      clusterIcon: 'aks',
-      version: 'v1.28.7',
-      namespaces: 13,
-      workloads: 57,
-      services: 34,
-      nodes: 2,
-      pods: 420,
-      alertsCount: 2,
-      alertsDetail: '1 C / 1 W',
-      resourcePressure: { status: 'pressure', text: 'CPU 82%' },
-      telemetry: 'Reporting'
-    },
-    {
-      name: 'demo-kspm',
-      meta: 'non-prod | Generic',
-      status: 'Healthy',
-      provider: 'Self-managed',
-      providerIcon: 'generic',
-      clusterIcon: 'cube',
-      version: 'v1.27.4',
-      namespaces: 6,
-      workloads: 12,
-      services: 4,
-      nodes: 3,
-      pods: 98,
-      alertsCount: 1,
-      alertsDetail: '1 W',
-      resourcePressure: { status: 'normal', text: 'Normal' },
-      telemetry: 'Reporting'
-    },
-    {
-      name: 'eks-live',
-      meta: 'prod | EKS',
-      status: 'Healthy',
-      provider: 'AWS',
-      providerIcon: 'aws',
-      clusterIcon: 'eks',
-      version: 'v1.29.2',
-      namespaces: 15,
-      workloads: 90,
-      services: 63,
-      nodes: 4,
-      pods: 620,
-      alertsCount: 0,
-      alertsDetail: '-',
-      resourcePressure: { status: 'normal', text: 'Normal' },
-      telemetry: 'Reporting'
-    },
-    {
-      name: 'gke-live',
-      meta: 'prod | GKE',
-      status: 'Healthy',
-      provider: 'GCP',
-      providerIcon: 'gcp',
-      clusterIcon: 'gke',
-      version: 'v1.28.6',
-      namespaces: 13,
-      workloads: 55,
-      services: 11,
-      nodes: 3,
-      pods: 310,
-      alertsCount: 0,
-      alertsDetail: '-',
-      resourcePressure: { status: 'normal', text: 'Normal' },
-      telemetry: 'Reporting'
-    }
-  ];
+  clusters: Cluster[] = [];
 
   // ---- Stats (derived so they stay correct as clusters change) ----
   get totalClusters(): number {
@@ -174,13 +141,13 @@ export class KubernetesComponent implements AfterViewChecked {
     return this.clusters.reduce((sum, c) => sum + c.pods, 0);
   }
 
-  alertingClusters = 2;
-  criticalAlerts = 1;
-  warningAlerts = 3;
+  alertingClusters = 0;
+  criticalAlerts = 0;
+  warningAlerts = 0;
 
-  resourcePressureClusters = 1;
-  cpuPressureCount = 1;
-  memoryPressureCount = 1;
+  resourcePressureClusters = 0;
+  cpuPressureCount = 0;
+  memoryPressureCount = 0;
   diskPressureCount = 0;
 
   staleTelemetryClusters = 0;
@@ -272,7 +239,7 @@ export class KubernetesComponent implements AfterViewChecked {
       { header: 'Services', field: 'services' },
       { header: 'Nodes', field: 'nodes' },
       { header: 'Pods', field: 'pods' },
-      { header: 'Alerts', valueFormatter: c => `${c.alertsCount || 0} (${c.alertsDetail || ''})` },
+      { header: 'Alerts', valueFormatter: c => `${c.alertsCount ?? 0} (${c.alertsDetail || ''})` },
       { header: 'Resource Pressure', valueFormatter: c => c.resourcePressure?.text || c.resourcePressure?.status || 'Normal' },
       { header: 'Telemetry', field: 'telemetry' }
     ];

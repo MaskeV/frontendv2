@@ -21,6 +21,7 @@ export class KubernetesService {
   private readonly CLUSTER_URL = environment.baseUrl+'/api/k8s/cluster/overview';
   private readonly PROXY_URL = environment.baseUrl+'/api/k8s/proxy';
   private readonly CLUSTER_METADATA_URL = environment.baseUrl+'/api/k8s/metadata';
+  private readonly INVENTORY_URL = environment.baseUrl+'/api/k8s/inventory';
 
 
     // private readonly BASE_URL = 'http://localhost:12048/k8s/api/cluster';
@@ -46,6 +47,17 @@ export class KubernetesService {
   private et: string = '202512291130';
 
   constructor(private http: HttpClient) { }
+
+  /* ================= INVENTORY (new Kubernetes feature) ================= */
+
+  /** Cluster list page. st/et are optional (yyyyMMddHHmm); backend defaults to the last 24h. */
+  getInventoryClusters(st?: string, et?: string): Observable<any> {
+    let params = new HttpParams();
+    if (st && et) {
+      params = params.set('st', st).set('et', et);
+    }
+    return this.http.get(`${this.INVENTORY_URL}/clusters`, { params });
+  }
 
   /* ================= COMMON PARAMS ================= */
   private getParams(): HttpParams {
