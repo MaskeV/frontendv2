@@ -2,6 +2,15 @@ import { Injectable } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
+
+/** Optional filters for the Kubernetes table APIs. st/et format: yyyyMMddHHmm. */
+export interface K8sTableOptions {
+  st?: string;
+  et?: string;
+  namespace?: string;
+  nodeName?: string;
+  podName?: string;
+}
 @Injectable({
   providedIn: 'root'
 })
@@ -57,6 +66,49 @@ export class KubernetesService {
       params = params.set('st', st).set('et', et);
     }
     return this.http.get(`${this.INVENTORY_URL}/clusters`, { params });
+  }
+
+  /* ================= TABLES (inner Kubernetes pages) ================= */
+  // Every call returns serviceResponse: { rows, total, missingFields, window }.
+  // st/et are optional (yyyyMMddHHmm); backend default is the last 10 minutes.
+
+  private readonly TABLES_URL = environment.baseUrl + '/api/k8s/tables';
+
+  private tableParams(hostName: string, opts: K8sTableOptions = {}): HttpParams {
+    let params = new HttpParams().set('hostName', hostName);
+    if (opts.st && opts.et) params = params.set('st', opts.st).set('et', opts.et);
+    if (opts.namespace) params = params.set('namespace', opts.namespace);
+    if (opts.nodeName) params = params.set('nodeName', opts.nodeName);
+    if (opts.podName) params = params.set('podName', opts.podName);
+    return params;
+  }
+
+  getNodesTable(hostName: string, opts: K8sTableOptions = {}): Observable<any> {
+    return this.http.get(`${this.TABLES_URL}/nodes`, { params: this.tableParams(hostName, opts) });
+  }
+
+  getNamespacesTable(hostName: string, opts: K8sTableOptions = {}): Observable<any> {
+    return this.http.get(`${this.TABLES_URL}/namespaces`, { params: this.tableParams(hostName, opts) });
+  }
+
+  getPodsTable(hostName: string, opts: K8sTableOptions = {}): Observable<any> {
+    return this.http.get(`${this.TABLES_URL}/pods`, { params: this.tableParams(hostName, opts) });
+  }
+
+  getContainersTable(hostName: string, opts: K8sTableOptions = {}): Observable<any> {
+    return this.http.get(`${this.TABLES_URL}/containers`, { params: this.tableParams(hostName, opts) });
+  }
+
+  getPvcsTable(hostName: string, opts: K8sTableOptions = {}): Observable<any> {
+    return this.http.get(`${this.TABLES_URL}/pvcs`, { params: this.tableParams(hostName, opts) });
+  }
+
+  getPvsTable(hostName: string, opts: K8sTableOptions = {}): Observable<any> {
+    return this.http.get(`${this.TABLES_URL}/pvs`, { params: this.tableParams(hostName, opts) });
+  }
+
+  getServicesTable(hostName: string, opts: K8sTableOptions = {}): Observable<any> {
+    return this.http.get(`${this.TABLES_URL}/services`, { params: this.tableParams(hostName, opts) });
   }
 
   /* ================= COMMON PARAMS ================= */
