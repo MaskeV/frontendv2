@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { KubernetesTabHeaderComponent } from "../../kubernetes-tab-header/kubernetes-tab-header.component"
 import { ExportService, ExportColumn } from '../../../../../services/export.service';
+import { K8sApiService, K8S_TIME_RANGES, num } from '../../../../../services/k8s-api.service';
 
 interface NodeCondition {
   label: string;
@@ -22,7 +23,7 @@ interface KubernetesNode {
   memoryUsage: number;
   cpuRequests: number;
   memoryRequests: number;
-  condition: 'Ready' | 'MemoryPressure' | 'NotReady';
+  condition: string;
 }
 
 @Component({
@@ -33,68 +34,54 @@ interface KubernetesNode {
   styleUrls: ['./kubernetes-node.component.css']
 })
 export class KubernetesNodeComponent implements OnInit {
-  totalNodes = 12;
-  healthyNodes = 10;
-  healthyNodesPct = 83.3;
-  nodesWithIssues = 2;
-  nodesWithIssuesPct = 16.7;
-  totalPods = 1448;
-  podsRunning = 1381;
-  podsPending = 59;
-  podsFailed = 8;
-  podCapacity = 2000;
-  podCapacityUtilizedPct = 72.4;
+  totalNodes = 0;
+  healthyNodes = 0;
+  healthyNodesPct = 0;
+  nodesWithIssues = 0;
+  nodesWithIssuesPct = 0;
+  totalPods = 0;
+  podsRunning = 0;
+  podsPending = 0;
+  podsFailed = 0;
+  podCapacity = 0;
+  podCapacityUtilizedPct = 0;
 
-  cpuUsagePct = 42;
-  cpuUsageUsed = 7.2;
-  cpuUsageTotal = 17;
+  cpuUsagePct = 0;
+  cpuUsageUsed = 0;
+  cpuUsageTotal = 0;
 
-  memoryUsagePct = 68;
-  memoryUsageUsed = 27.4;
-  memoryUsageTotal = 40;
+  memoryUsagePct = 0;
+  memoryUsageUsed = 0;
+  memoryUsageTotal = 0;
 
-  podsPct = 72;
-  podsUsed = 1448;
-  podsTotal = 2000;
+  podsPct = 0;
+  podsUsed = 0;
+  podsTotal = 0;
 
-  cpuRequestsPct = 61;
-  cpuRequestsUsed = 10.4;
-  cpuRequestsTotal = 17;
+  cpuRequestsPct = 0;
+  cpuRequestsUsed = 0;
+  cpuRequestsTotal = 0;
 
-  clusterCpu = '17 vCPU';
-  clusterMemory = '40 GiB';
-  clusterPods = 2000;
+  clusterCpu = '-';
+  clusterMemory = '-';
+  clusterPods = 0;
 
   nodeHealth = [
-    { label: 'Ready', count: 10, total: 12, pct: 83.3, color: '#22c55e' },
-    { label: 'NotReady', count: 1, total: 12, pct: 8.3, color: '#f97316' },
-    { label: 'Unknown', count: 1, total: 12, pct: 8.3, color: '#ef4444' }
+    { label: 'Ready', count: 0, total: 0, pct: 0, color: '#22c55e' },
+    { label: 'NotReady', count: 0, total: 0, pct: 0, color: '#f97316' },
+    { label: 'Unknown', count: 0, total: 0, pct: 0, color: '#ef4444' }
   ];
 
-  nodeConditions: NodeCondition[] = [
-    { label: 'Ready', ready: 10, total: 12 },
-    { label: 'MemoryPressure', ready: 1, total: 12 },
-    { label: 'DiskPressure', ready: 0, total: 12 },
-    { label: 'PIDPressure', ready: 0, total: 12 }
-  ];
+  nodeConditions: NodeCondition[] = [];
 
-  nodes: KubernetesNode[] = [
-    { name: 'node-1', status: 'Ready', role: 'worker', version: 'v1.29.3', podsUsed: 198, podsTotal: 200, cpuUsage: 38, memoryUsage: 62, cpuRequests: 55, memoryRequests: 68, condition: 'Ready' },
-    { name: 'node-2', status: 'Ready', role: 'worker', version: 'v1.29.3', podsUsed: 178, podsTotal: 200, cpuUsage: 41, memoryUsage: 71, cpuRequests: 62, memoryRequests: 73, condition: 'Ready' },
-    { name: 'node-3', status: 'Ready', role: 'worker', version: 'v1.28.6', podsUsed: 160, podsTotal: 200, cpuUsage: 36, memoryUsage: 68, cpuRequests: 50, memoryRequests: 64, condition: 'Ready' },
-    { name: 'node-4', status: 'Ready', role: 'worker', version: 'v1.29.2', podsUsed: 142, podsTotal: 200, cpuUsage: 29, memoryUsage: 54, cpuRequests: 48, memoryRequests: 56, condition: 'Ready' },
-    { name: 'node-5', status: 'Warning', role: 'worker', version: 'v1.29.2', podsUsed: 120, podsTotal: 200, cpuUsage: 78, memoryUsage: 86, cpuRequests: 72, memoryRequests: 80, condition: 'MemoryPressure' },
-    { name: 'node-6', status: 'NotReady', role: 'worker', version: 'v1.28.6', podsUsed: 0, podsTotal: 200, cpuUsage: 5, memoryUsage: 18, cpuRequests: 12, memoryRequests: 20, condition: 'NotReady' },
-    { name: 'node-7', status: 'Ready', role: 'worker', version: 'v1.28.3', podsUsed: 165, podsTotal: 200, cpuUsage: 44, memoryUsage: 67, cpuRequests: 58, memoryRequests: 69, condition: 'Ready' },
-    { name: 'node-8', status: 'Ready', role: 'worker', version: 'v1.28.7', podsUsed: 132, podsTotal: 200, cpuUsage: 33, memoryUsage: 49, cpuRequests: 46, memoryRequests: 52, condition: 'Ready' },
-    { name: 'node-9', status: 'Ready', role: 'worker', version: 'v1.29.1', podsUsed: 190, podsTotal: 200, cpuUsage: 57, memoryUsage: 73, cpuRequests: 64, memoryRequests: 71, condition: 'Ready' },
-    { name: 'node-10', status: 'Ready', role: 'worker', version: 'v1.29.1', podsUsed: 110, podsTotal: 200, cpuUsage: 28, memoryUsage: 41, cpuRequests: 38, memoryRequests: 49, condition: 'Ready' },
-    { name: 'node-11', status: 'Ready', role: 'worker', version: 'v1.29.3', podsUsed: 155, podsTotal: 200, cpuUsage: 35, memoryUsage: 58, cpuRequests: 45, memoryRequests: 55, condition: 'Ready' },
-    { name: 'node-12', status: 'Ready', role: 'worker', version: 'v1.29.2', podsUsed: 140, podsTotal: 200, cpuUsage: 30, memoryUsage: 52, cpuRequests: 40, memoryRequests: 50, condition: 'Ready' }
-  ];
+  nodes: KubernetesNode[] = [];
+  loading = false;
+  loadError = false;
 
-  selectedCluster = 'aks-live';
-  clusters = ['aks-live', 'eks-live', 'gke-live'];
+  selectedCluster = '';
+  clusters: string[] = [];
+  timeRanges = K8S_TIME_RANGES;
+  timeRange = 'Last 30 minutes';
   clusterDropdownOpen = false;
   searchTerm = '';
 
@@ -403,17 +390,75 @@ export class KubernetesNodeComponent implements OnInit {
     return d;
   }
 
-  constructor(private route: ActivatedRoute, private router: Router, private exportService: ExportService) { }
+  constructor(private route: ActivatedRoute, private router: Router, private exportService: ExportService, private api: K8sApiService) { }
 
   ngOnInit(): void {
     this.initResourceCharts();
-    this.route.queryParamMap.subscribe(params => {
-      const cluster = params.get('cluster');
-      if (cluster) {
-        this.selectedCluster = cluster;
-      }
+    this.api.clusters().subscribe(res => {
+      this.clusters = Object.keys(res ?? {});
+      this.route.queryParamMap.subscribe(params => {
+        this.selectedCluster = params.get('cluster') || this.selectedCluster || this.clusters[0] || '';
+        this.load();
+      });
     });
   }
+
+  /** Loads the summary cards and the nodes table of the selected cluster. */
+  load(): void {
+    if (!this.selectedCluster) return;
+    this.loading = true;
+    this.loadError = false;
+    this.api.countNodes(this.selectedCluster, this.timeRange).subscribe(c => {
+      if (!c) { this.loadError = true; return; }
+      this.totalNodes = num(c.totalNodes);
+      this.healthyNodes = num(c.healthyNodes);
+      this.healthyNodesPct = num(c.healthyNodesPct);
+      this.nodesWithIssues = num(c.nodesWithIssues);
+      this.nodesWithIssuesPct = num(c.nodesWithIssuesPct);
+      this.totalPods = num(c.totalPods);
+      this.podsRunning = num(c.podsRunning);
+      this.podsPending = num(c.podsPending);
+      this.podsFailed = num(c.podsFailed);
+      this.podCapacity = num(c.podCapacity);
+      this.podCapacityUtilizedPct = num(c.podCapacityUtilizedPct);
+      this.cpuUsagePct = num(c.cpuUsagePct);
+      this.cpuUsageUsed = num(c.cpuUsageUsedCores);
+      this.cpuUsageTotal = num(c.cpuAllocatableCores);
+      this.memoryUsagePct = num(c.memoryUsagePct);
+      this.memoryUsageUsed = num(c.memoryUsedGiB);
+      this.memoryUsageTotal = num(c.memoryAllocatableGiB);
+      this.podsPct = num(c.podCapacityUtilizedPct);
+      this.podsUsed = num(c.podsUsed);
+      this.podsTotal = num(c.podCapacity);
+      this.cpuRequestsPct = num(c.cpuRequestsPct);
+      this.cpuRequestsUsed = num(c.cpuRequestsUsedCores);
+      this.cpuRequestsTotal = num(c.cpuAllocatableCores);
+      this.clusterCpu = `${num(c.cpuAllocatableCores)} vCPU`;
+      this.clusterMemory = `${num(c.memoryAllocatableGiB)} GiB`;
+      this.clusterPods = num(c.podCapacity);
+      const colors: Record<string, string> = { Ready: '#22c55e', NotReady: '#f97316', Unknown: '#ef4444' };
+      this.nodeHealth = (c.nodeHealth ?? []).map((h: any) => ({
+        label: h.label, count: num(h.count), total: num(h.total), pct: num(h.pct), color: colors[h.label] ?? '#94a3b8'
+      }));
+      this.nodeConditions = c.nodeConditions ?? [];
+    });
+    this.api.tableNodes(this.selectedCluster, this.timeRange).subscribe(rows => {
+      this.loading = false;
+      if (!rows) { this.loadError = true; this.nodes = []; return; }
+      this.nodes = rows.map(r => ({
+        ...r,
+        role: r.role ?? '-',
+        version: r.version ?? '-',
+        condition: r.condition ?? '-',
+        podsUsed: num(r.podsUsed), podsTotal: num(r.podsTotal),
+        cpuUsage: num(r.cpuUsage), memoryUsage: num(r.memoryUsage),
+        cpuRequests: num(r.cpuRequests), memoryRequests: num(r.memoryRequests)
+      }));
+      this.currentPage = 1;
+    });
+  }
+
+  onTimeRangeChange(): void { this.load(); }
 
   toggleClusterDropdown(): void {
     this.clusterDropdownOpen = !this.clusterDropdownOpen;
@@ -427,6 +472,7 @@ export class KubernetesNodeComponent implements OnInit {
       queryParams: {
         node: node.name,
         name: node.name,
+        cluster: this.selectedCluster,
         status: node.status,
         role: node.role,
         version: node.version,
@@ -439,6 +485,7 @@ export class KubernetesNodeComponent implements OnInit {
   selectCluster(cluster: string): void {
     this.selectedCluster = cluster;
     this.clusterDropdownOpen = false;
+    this.load();
   }
 
   getCircleDashoffset(pct: number): number {

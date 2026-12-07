@@ -715,6 +715,11 @@
                   </div>
                 </td>
               </tr>
+              <tr *ngIf="pagedNodes.length === 0">
+                <td colspan="9" style="text-align:center;padding:24px;color:#64748b">
+                  {{ loading ? 'Loading nodes…' : (loadError ? 'Could not load nodes' : 'No nodes found for this time range') }}
+                </td>
+              </tr>
             </tbody>
           </table>
         </div>

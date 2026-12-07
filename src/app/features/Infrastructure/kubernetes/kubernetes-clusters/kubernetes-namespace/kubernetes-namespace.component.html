@@ -349,6 +349,11 @@
                         </thead>
 
                         <tbody>
+                            <tr *ngIf="pagedNamespaces.length === 0">
+                                <td colspan="20" style="text-align:center;padding:24px;color:#6b7280;">
+                                    {{ loading ? 'Loading namespaces…' : loadError ? 'Could not load namespaces' : 'No namespaces found for this time range' }}
+                                </td>
+                            </tr>
                             <tr *ngFor="let ns of pagedNamespaces">
                                 <td>
                                     <span class="ns-cell" (click)="onNamespaceClick(ns)">
@@ -400,8 +405,8 @@
                                 </td>
 
                                 <td *ngIf="visibleCols['alerts']">
-                                    <span *ngIf="ns.alerts === 0" class="alert-zero">0</span>
-                                    <span *ngIf="ns.alerts > 0" class="alert-badge" [ngClass]="ns.alertLevel">
+                                    <span *ngIf="!ns.alerts" class="alert-zero">{{ ns.alerts === null ? '-' : 0 }}</span>
+                                    <span *ngIf="ns.alerts" class="alert-badge" [ngClass]="ns.alertLevel">
                                         <svg viewBox="0 0 24 24" width="13" height="13">
                                             <path d="M12 2L1 21h22L12 2z" fill="currentColor" />
                                             <path d="M12 9v5M12 16.5v1" stroke="#ffffff" stroke-width="2"
