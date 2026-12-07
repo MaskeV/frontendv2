@@ -543,7 +543,7 @@
                                                 <span [ngClass]="usageClass(w.cpu, 'cpu')"
                                                     [style.width.%]="w.cpu"></span>
                                             </div>
-                                            <span class="kw-usage-val">{{ w.cpu }}%</span>
+                                            <span class="kw-usage-val">{{ w.cpuLabel }}</span>
                                         </div>
                                     </td>
                                     <td>
@@ -552,14 +552,14 @@
                                                 <span [ngClass]="usageClass(w.memory, 'memory')"
                                                     [style.width.%]="w.memory"></span>
                                             </div>
-                                            <span class="kw-usage-val">{{ w.memory }}%</span>
+                                            <span class="kw-usage-val">{{ w.memoryLabel }}</span>
                                         </div>
                                     </td>
                                     <td>{{ w.age }}</td>
                                     <td>{{ w.version }}</td>
                                 </tr>
                                 <tr *ngIf="!rows.length">
-                                    <td colspan="9" class="kw-empty">No workloads found</td>
+                                    <td colspan="9" class="kw-empty">{{ loading ? 'Loading workloads…' : loadError ? 'Could not load workloads' : 'No workloads found' }}</td>
                                 </tr>
                             </tbody>
                         </table>

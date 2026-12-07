@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { KubernetesTabHeaderComponent } from "../../kubernetes-tab-header/kubernetes-tab-header.component";
 import { ExportService, ExportColumn } from '../../../../../services/export.service';
+import { K8sApiService, K8S_TIME_RANGES, num } from '../../../../../services/k8s-api.service';
 
 
 type WorkloadType = 'Deployment' | 'StatefulSet' | 'DaemonSet' | 'Job' | 'CronJob' | 'ReplicaSet';
@@ -52,6 +53,8 @@ interface Workload {
   pods: string;
   cpu: number;
   memory: number;
+  cpuLabel: string;
+  memoryLabel: string;
   age: string;
   version: string;
 }
@@ -65,69 +68,43 @@ interface Workload {
 })
 export class KubernetesWorkloadComponent implements OnInit {
   // ---- Header ----
-  readonly clusters = ['aks-live', 'eks-live', 'gke-live'];
-  selectedCluster = 'aks-live';
+  clusters: string[] = [];
+  selectedCluster = '';
+  timeRange = 'Last 30 minutes';
+  readonly timeRanges = K8S_TIME_RANGES;
+  loading = false;
+  loadError = false;
   searchTerm = '';
 
   // ---- Summary data (replace with API data) ----
-  readonly totalWorkloads = 178;
+  totalWorkloads = 0;
 
-  readonly stats: StatCard[] = [
-    { label: 'Total Workloads', value: '178', sub: 'Across all namespaces', tone: 'blue', icon: 'cube' },
-    { label: 'Healthy Workloads', value: '152', sub: '85.4% of total', tone: 'green', icon: 'check' },
-    { label: 'Workloads with Issues', value: '18', sub: '10.1% of total', tone: 'orange', icon: 'alert', danger: true },
-    { label: 'Updating Workloads', value: '8', sub: '4.5% of total', tone: 'purple', icon: 'refresh' },
-    { label: 'Total Pods', value: '1448', sub: 'Running 1381 | Pending 59 | Failed 8', tone: 'blue', icon: 'database' }
-  ];
+  stats: StatCard[] = [];
 
-  readonly typeStats: TypeStat[] = [
-    { label: 'Deployments', type: 'Deployment', count: 57, color: '#2f6df6' },
-    { label: 'StatefulSets', type: 'StatefulSet', count: 8, color: '#1fb85b' },
-    { label: 'DaemonSets', type: 'DaemonSet', count: 12, color: '#8b5cf6' },
-    { label: 'Jobs', type: 'Job', count: 34, color: '#f7941d' },
-    { label: 'CronJobs', type: 'CronJob', count: 6, color: '#ef3b3b' },
-    { label: 'ReplicaSets', type: 'ReplicaSet', count: 61, color: '#cbd2df' }
+  private readonly typeMeta: { label: string; type: WorkloadType; color: string }[] = [
+    { label: 'Deployments', type: 'Deployment', color: '#2f6df6' },
+    { label: 'StatefulSets', type: 'StatefulSet', color: '#1fb85b' },
+    { label: 'DaemonSets', type: 'DaemonSet', color: '#8b5cf6' },
+    { label: 'Jobs', type: 'Job', color: '#f7941d' },
+    { label: 'CronJobs', type: 'CronJob', color: '#ef3b3b' },
+    { label: 'ReplicaSets', type: 'ReplicaSet', color: '#cbd2df' }
   ];
+  typeStats: TypeStat[] = this.typeMeta.map(t => ({ ...t, count: 0 }));
 
-  readonly statusStats: StatusStat[] = [
-    { label: 'Running', count: 152, color: '#1fb85b' },
-    { label: 'Pending', count: 12, color: '#f7941d' },
-    { label: 'Failed', count: 6, color: '#ef3b3b' },
-    { label: 'Updating', count: 8, color: '#8b5cf6' }
-  ];
+  statusStats: StatusStat[] = [];
 
-  readonly namespaces: NamespaceStat[] = [
-    { name: 'aks-live', workloads: 52, color: '#2f6df6' },
-    { name: 'eks-live', workloads: 38, color: '#1fb85b' },
-    { name: 'gke-live', workloads: 28, color: '#f7941d' },
-    { name: 'demo-kspm', workloads: 18, color: '#8b5cf6' },
-    { name: 'default', workloads: 12, color: '#cbd2df' }
-  ];
+  namespaces: NamespaceStat[] = [];
 
   // ---- Donut ----
   private readonly circumference = 2 * Math.PI * 51;
-  readonly donutSegments = this.buildDonut();
+  donutSegments = this.buildDonut();
 
   // ---- Type tabs ----
-  readonly tabs: TypeTab[] = [
-    { label: 'All Types', type: null, count: this.totalWorkloads },
-    ...this.typeStats.map(t => ({ label: t.label, type: t.type, count: t.count }))
-  ];
+  tabs: TypeTab[] = [{ label: 'All Types', type: null, count: 0 }];
   activeType: WorkloadType | null = null;
 
   // ---- Table data (replace with API data) ----
-  private readonly workloads: Workload[] = [
-    { name: 'netraa-apm', type: 'Deployment', namespace: 'aks-live', status: 'Healthy', pods: '5 / 5', cpu: 42, memory: 68, age: '12d', version: 'v1.2.8' },
-    { name: 'elasticsearch', type: 'StatefulSet', namespace: 'logging', status: 'Degraded', pods: '2 / 3', cpu: 78, memory: 72, age: '15d', version: 'v8.12.2' },
-    { name: 'fluent-bit', type: 'DaemonSet', namespace: 'logging', status: 'Healthy', pods: '6 / 6', cpu: 21, memory: 35, age: '30d', version: 'v1.14.4' },
-    { name: 'backup-job', type: 'Job', namespace: 'backup', status: 'Completed', pods: '0 / 0', cpu: 0, memory: 0, age: '2h', version: 'v1.0.0' },
-    { name: 'log-cleanup', type: 'CronJob', namespace: 'system', status: 'Healthy', pods: '1 / 1', cpu: 12, memory: 18, age: '5d', version: 'v1.0.1' },
-    { name: 'netraa-ui', type: 'Deployment', namespace: 'aks-live', status: 'Healthy', pods: '3 / 3', cpu: 28, memory: 45, age: '8d', version: 'v1.1.4' },
-    { name: 'kube-state-metrics', type: 'Deployment', namespace: 'monitoring', status: 'Healthy', pods: '1 / 1', cpu: 16, memory: 22, age: '20d', version: 'v2.10.1' },
-    { name: 'prometheus', type: 'StatefulSet', namespace: 'monitoring', status: 'Healthy', pods: '2 / 2', cpu: 36, memory: 52, age: '20d', version: 'v2.51.0' },
-    { name: 'cert-manager', type: 'Deployment', namespace: 'security', status: 'Updating', pods: '1 / 2', cpu: 60, memory: 58, age: '15d', version: 'v1.14.4' },
-    { name: 'grafana', type: 'Deployment', namespace: 'monitoring', status: 'Healthy', pods: '1 / 1', cpu: 18, memory: 32, age: '20d', version: 'v10.4.1' }
-  ];
+  private workloads: Workload[] = [];
 
   // ---- Sorting / pagination state ----
   sortDir: 'asc' | 'desc' | null = null;
@@ -150,20 +127,74 @@ export class KubernetesWorkloadComponent implements OnInit {
   }
 
   rows: Workload[] = [];
-  total = this.totalWorkloads;
+  total = 0;
 
   exportMenuOpen = false;
 
-  constructor(private route: ActivatedRoute, private router: Router, private exportService: ExportService) {
-    this.applyFilters();
-  }
+  constructor(private route: ActivatedRoute, private router: Router, private exportService: ExportService, private api: K8sApiService) { }
 
   ngOnInit(): void {
-    this.route.queryParams.subscribe(params => {
-      if (params['cluster']) {
-        this.selectedCluster = params['cluster'];
-        this.applyFilters();
-      }
+    this.api.clusters().subscribe(res => {
+      this.clusters = Object.keys(res ?? {});
+      this.route.queryParams.subscribe(params => {
+        this.selectedCluster = params['cluster'] || this.selectedCluster || this.clusters[0] || '';
+        this.load();
+      });
+    });
+  }
+
+  /** Loads stat cards, type/status/namespace breakdowns and the workloads table. */
+  load(): void {
+    if (!this.selectedCluster) return;
+    this.loading = true;
+    this.loadError = false;
+
+    this.api.countWorkloads(this.selectedCluster, this.timeRange).subscribe(c => {
+      if (!c) { this.loadError = true; return; }
+      const total = num(c.totalWorkloads);
+      this.totalWorkloads = total;
+      this.stats = [
+        { label: 'Total Workloads', value: `${total}`, sub: 'Across all namespaces', tone: 'blue', icon: 'cube' },
+        { label: 'Healthy Workloads', value: `${num(c.healthyWorkloads)}`, sub: `${num(c.healthyPct)}% of total`, tone: 'green', icon: 'check' },
+        { label: 'Workloads with Issues', value: `${num(c.workloadsWithIssues)}`, sub: `${num(c.issuesPct)}% of total`, tone: 'orange', icon: 'alert', danger: true },
+        { label: 'Updating Workloads', value: `${num(c.updatingWorkloads)}`, sub: `${num(c.updatingPct)}% of total`, tone: 'purple', icon: 'refresh' },
+        { label: 'Total Pods', value: `${num(c.totalPods)}`, sub: `Running ${num(c.podsRunning)} | Pending ${num(c.podsPending)} | Failed ${num(c.podsFailed)}`, tone: 'blue', icon: 'database' }
+      ];
+      const byType = c.byType ?? {};
+      this.typeStats = this.typeMeta.map(t => ({ ...t, count: num(byType[t.type]) }));
+      this.tabs = [{ label: 'All Types', type: null, count: total },
+        ...this.typeStats.map(t => ({ label: t.label, type: t.type, count: t.count }))];
+      this.donutSegments = this.buildDonut();
+      this.statusStats = [
+        { label: 'Running', count: num(c.podsRunning), color: '#1fb85b' },
+        { label: 'Pending', count: num(c.podsPending), color: '#f7941d' },
+        { label: 'Failed', count: num(c.podsFailed), color: '#ef3b3b' },
+        { label: 'Updating', count: num(c.updatingWorkloads), color: '#8b5cf6' }
+      ];
+      const palette = ['#2f6df6', '#1fb85b', '#f7941d', '#8b5cf6', '#cbd2df'];
+      this.namespaces = (c.byNamespace ?? []).slice(0, 5)
+        .map((n: any, i: number) => ({ name: n.name, workloads: num(n.workloads), color: palette[i] }));
+    });
+
+    this.api.tableWorkloads(this.selectedCluster, this.timeRange).subscribe(rows => {
+      this.loading = false;
+      if (!rows) { this.loadError = true; this.workloads = []; this.applyFilters(); return; }
+      this.workloads = rows.map(r => ({
+        name: r.name,
+        type: r.type as WorkloadType,
+        namespace: r.namespace,
+        status: r.updating ? 'Updating' : r.status === 'Running' ? 'Healthy' : r.status === 'Scaled to 0' ? 'Completed' : 'Degraded',
+        pods: r.readyText ?? '-',
+        // API gives absolute usage (not %), so the bars stay empty and the raw value is shown
+        cpu: 0,
+        memory: 0,
+        cpuLabel: r.cpuMillicores == null ? '-' : `${r.cpuMillicores}m`,
+        memoryLabel: r.memoryBytes == null ? '-' : `${Math.round(r.memoryBytes / 1048576)} MiB`,
+        age: r.age ?? '-',
+        version: r.version ?? '-'
+      }));
+      this.page = 1;
+      this.applyFilters();
     });
   }
 
@@ -209,7 +240,7 @@ export class KubernetesWorkloadComponent implements OnInit {
   // ---- Handlers ----
   onClusterChange(cluster: string): void {
     this.selectedCluster = cluster;
-    // TODO: reload workloads for the selected cluster
+    this.load();
   }
 
   onSearch(value: string): void {
@@ -269,7 +300,7 @@ export class KubernetesWorkloadComponent implements OnInit {
       queryParams: {
         namespace: nsName,
         name: nsName,
-        cluster: this.selectedCluster || 'aks-live'
+        cluster: this.selectedCluster
       }
     });
   }
@@ -281,6 +312,7 @@ export class KubernetesWorkloadComponent implements OnInit {
         name: workload.name,
         type: workload.type,
         namespace: workload.namespace,
+        cluster: this.selectedCluster,
         status: workload.status,
         pods: workload.pods,
         age: workload.age
